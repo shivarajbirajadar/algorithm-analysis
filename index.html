@@ -1,0 +1,622 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Shortest Path Analyzer — DAA Project</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet"/>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg:        #050A0F;
+    --surface:   #0D1520;
+    --surface2:  #121D2B;
+    --border:    rgba(0,200,255,0.12);
+    --accent:    #00C8FF;
+    --accent2:   #7B2FFF;
+    --accent3:   #FF4D6D;
+    --dijk:      #00C8FF;
+    --bell:      #7B2FFF;
+    --floyd:     #FF4D6D;
+    --text:      #E8F4FF;
+    --muted:     #5A7A99;
+    --glow:      0 0 24px rgba(0,200,255,0.18);
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Syne', sans-serif;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* ── grid noise bg ── */
+  body::before {
+    content: '';
+    position: fixed; inset: 0; z-index: 0;
+    background-image:
+      linear-gradient(rgba(0,200,255,0.025) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,200,255,0.025) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+  }
+
+  /* ── glow orbs ── */
+  .orb {
+    position: fixed; border-radius: 50%; filter: blur(100px);
+    pointer-events: none; z-index: 0; opacity: 0.25;
+  }
+  .orb1 { width: 500px; height: 500px; background: var(--accent2); top: -150px; right: -100px; }
+  .orb2 { width: 400px; height: 400px; background: var(--accent);  bottom: -100px; left: -80px; }
+
+  main { position: relative; z-index: 1; max-width: 1180px; margin: 0 auto; padding: 0 24px 80px; }
+
+  /* ── header ── */
+  header {
+    padding: 52px 0 40px;
+    display: flex; align-items: flex-end; justify-content: space-between;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 48px;
+  }
+  .header-left h1 {
+    font-size: clamp(1.8rem, 4vw, 3rem);
+    font-weight: 800; line-height: 1.1;
+    letter-spacing: -0.03em;
+    background: linear-gradient(135deg, var(--accent) 0%, #a0e9ff 60%, var(--text) 100%);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  }
+  .header-left p {
+    margin-top: 8px; color: var(--muted); font-family: 'Space Mono', monospace;
+    font-size: 0.78rem; letter-spacing: 0.06em; text-transform: uppercase;
+  }
+  .badge {
+    font-family: 'Space Mono', monospace; font-size: 0.7rem;
+    background: rgba(0,200,255,0.08); border: 1px solid var(--border);
+    color: var(--accent); padding: 6px 14px; border-radius: 4px;
+    letter-spacing: 0.1em; text-transform: uppercase;
+  }
+
+  /* ── complexity cards ── */
+  .algo-cards {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px;
+    margin-bottom: 40px;
+  }
+  .algo-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px; padding: 20px 22px;
+    position: relative; overflow: hidden;
+    transition: transform 0.2s, border-color 0.2s;
+  }
+  .algo-card:hover { transform: translateY(-3px); }
+  .algo-card::before {
+    content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px;
+  }
+  .algo-card.dijk::before  { background: var(--dijk); }
+  .algo-card.bell::before  { background: var(--bell); }
+  .algo-card.floyd::before { background: var(--floyd); }
+  .algo-card:hover.dijk  { border-color: rgba(0,200,255,0.4); }
+  .algo-card:hover.bell  { border-color: rgba(123,47,255,0.4); }
+  .algo-card:hover.floyd { border-color: rgba(255,77,109,0.4); }
+  .algo-card .dot {
+    width: 10px; height: 10px; border-radius: 50%; display: inline-block; margin-right: 8px;
+  }
+  .dijk .dot  { background: var(--dijk); box-shadow: 0 0 8px var(--dijk); }
+  .bell .dot  { background: var(--bell); box-shadow: 0 0 8px var(--bell); }
+  .floyd .dot { background: var(--floyd); box-shadow: 0 0 8px var(--floyd); }
+  .algo-card .name {
+    font-weight: 700; font-size: 1rem; display: flex; align-items: center;
+    margin-bottom: 10px;
+  }
+  .algo-card .tag {
+    font-family: 'Space Mono', monospace; font-size: 0.75rem;
+    background: rgba(255,255,255,0.04); border-radius: 4px;
+    padding: 3px 8px; margin-bottom: 6px; display: inline-block;
+  }
+  .dijk .tag  { color: var(--dijk); }
+  .bell .tag  { color: var(--bell); }
+  .floyd .tag { color: var(--floyd); }
+  .algo-card .desc { font-size: 0.8rem; color: var(--muted); line-height: 1.5; margin-top: 8px; }
+
+  /* ── control panel ── */
+  .control-panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px; padding: 28px 32px;
+    margin-bottom: 36px;
+    display: flex; align-items: center; gap: 24px; flex-wrap: wrap;
+  }
+  .control-panel label {
+    font-size: 0.78rem; color: var(--muted); font-family: 'Space Mono', monospace;
+    text-transform: uppercase; letter-spacing: 0.08em; display: block; margin-bottom: 6px;
+  }
+  .input-group { flex: 1; min-width: 200px; }
+  .slider-wrap { display: flex; align-items: center; gap: 14px; }
+  input[type=range] {
+    -webkit-appearance: none; flex: 1; height: 4px;
+    background: linear-gradient(to right, var(--accent) 0%, var(--accent) var(--pct, 50%), rgba(255,255,255,0.08) var(--pct, 50%));
+    border-radius: 4px; outline: none; cursor: pointer;
+  }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 18px; height: 18px; border-radius: 50%;
+    background: var(--bg); border: 2px solid var(--accent);
+    box-shadow: 0 0 10px rgba(0,200,255,0.5); cursor: pointer;
+    transition: box-shadow 0.2s;
+  }
+  input[type=range]:hover::-webkit-slider-thumb { box-shadow: 0 0 16px rgba(0,200,255,0.8); }
+  .range-val {
+    font-family: 'Space Mono', monospace; font-size: 1.1rem;
+    color: var(--accent); min-width: 40px; text-align: right;
+  }
+  .run-btn {
+    background: linear-gradient(135deg, var(--accent2), var(--accent));
+    border: none; color: #fff; font-family: 'Syne', sans-serif;
+    font-weight: 700; font-size: 0.95rem; letter-spacing: 0.04em;
+    padding: 14px 36px; border-radius: 8px; cursor: pointer;
+    transition: opacity 0.2s, transform 0.15s, box-shadow 0.2s;
+    box-shadow: 0 4px 20px rgba(0,200,255,0.25);
+    white-space: nowrap; position: relative; overflow: hidden;
+  }
+  .run-btn:hover { opacity: 0.9; transform: translateY(-1px); box-shadow: 0 6px 28px rgba(0,200,255,0.4); }
+  .run-btn:active { transform: translateY(1px); }
+  .run-btn.loading { pointer-events: none; }
+  .run-btn::after {
+    content: ''; position: absolute; inset: 0;
+    background: linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.15) 50%, transparent 100%);
+    transform: translateX(-100%);
+  }
+  .run-btn.loading::after { animation: shimmer 1s infinite; }
+  @keyframes shimmer { to { transform: translateX(100%); } }
+
+  /* ── stat cards ── */
+  .stats-row {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px;
+    margin-bottom: 36px;
+  }
+  .stat-card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 12px; padding: 22px 24px;
+    position: relative; overflow: hidden; transition: transform 0.2s;
+  }
+  .stat-card:hover { transform: translateY(-2px); }
+  .stat-card .algo-label {
+    font-size: 0.72rem; font-family: 'Space Mono', monospace;
+    text-transform: uppercase; letter-spacing: 0.1em; margin-bottom: 14px;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .stat-card.dijk  .algo-label { color: var(--dijk); }
+  .stat-card.bell  .algo-label { color: var(--bell); }
+  .stat-card.floyd .algo-label { color: var(--floyd); }
+  .stat-metric { margin-bottom: 8px; }
+  .stat-metric .label { font-size: 0.72rem; color: var(--muted); margin-bottom: 2px; }
+  .stat-metric .value {
+    font-family: 'Space Mono', monospace; font-size: 1.4rem;
+    font-weight: 700; line-height: 1;
+  }
+  .stat-card.dijk  .value { color: var(--dijk); }
+  .stat-card.bell  .value { color: var(--bell); }
+  .stat-card.floyd .value { color: var(--floyd); }
+  .stat-metric .unit { font-size: 0.72rem; color: var(--muted); margin-left: 4px; }
+  .winner-badge {
+    position: absolute; top: 14px; right: 14px;
+    background: rgba(0,200,255,0.1); border: 1px solid rgba(0,200,255,0.25);
+    color: var(--accent); font-size: 0.6rem; font-family: 'Space Mono', monospace;
+    padding: 3px 8px; border-radius: 20px; letter-spacing: 0.08em;
+  }
+
+  /* ── section title ── */
+  .section-title {
+    font-size: 0.7rem; color: var(--muted); font-family: 'Space Mono', monospace;
+    text-transform: uppercase; letter-spacing: 0.12em;
+    margin-bottom: 16px; display: flex; align-items: center; gap: 12px;
+  }
+  .section-title::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+
+  /* ── chart grid ── */
+  .chart-grid {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 20px;
+    margin-bottom: 36px;
+  }
+  .chart-full { grid-column: 1 / -1; }
+  .chart-box {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 12px; padding: 24px;
+  }
+  .chart-box h3 { font-size: 0.85rem; color: var(--text); margin-bottom: 4px; font-weight: 600; }
+  .chart-box p  { font-size: 0.72rem; color: var(--muted); margin-bottom: 20px; font-family: 'Space Mono', monospace; }
+  .chart-box canvas { max-height: 240px; }
+  .chart-full canvas { max-height: 220px; }
+
+  /* ── distance table ── */
+  .table-wrap {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 12px; overflow: hidden; margin-bottom: 36px;
+  }
+  table { width: 100%; border-collapse: collapse; }
+  thead tr { background: var(--surface2); }
+  th {
+    font-family: 'Space Mono', monospace; font-size: 0.68rem;
+    text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted);
+    padding: 14px 18px; text-align: left; border-bottom: 1px solid var(--border);
+  }
+  td { padding: 12px 18px; font-family: 'Space Mono', monospace; font-size: 0.82rem; border-bottom: 1px solid rgba(255,255,255,0.03); }
+  tr:last-child td { border-bottom: none; }
+  tbody tr:hover { background: rgba(255,255,255,0.02); }
+  .td-node { color: var(--muted); }
+  .td-dijk  { color: var(--dijk); }
+  .td-bell  { color: var(--bell); }
+  .td-floyd { color: var(--floyd); }
+  .td-match { opacity: 0.5; }
+
+  /* ── loading overlay ── */
+  .overlay {
+    display: none; position: fixed; inset: 0; z-index: 100;
+    background: rgba(5,10,15,0.82); backdrop-filter: blur(4px);
+    flex-direction: column; align-items: center; justify-content: center; gap: 20px;
+  }
+  .overlay.show { display: flex; }
+  .spinner {
+    width: 48px; height: 48px; border-radius: 50%;
+    border: 3px solid rgba(0,200,255,0.15);
+    border-top-color: var(--accent);
+    animation: spin 0.8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .overlay p { font-family: 'Space Mono', monospace; font-size: 0.8rem; color: var(--accent); letter-spacing: 0.1em; }
+
+  /* ── footer ── */
+  footer {
+    border-top: 1px solid var(--border); padding-top: 28px; margin-top: 20px;
+    display: flex; justify-content: space-between; align-items: center;
+    font-size: 0.72rem; color: var(--muted); font-family: 'Space Mono', monospace;
+    flex-wrap: wrap; gap: 8px;
+  }
+
+  /* ── initial state ── */
+  #results { display: none; }
+
+  /* ── entrance animations ── */
+  .fade-in { animation: fadeIn 0.5s ease forwards; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
+
+  @media (max-width: 700px) {
+    .algo-cards, .stats-row, .chart-grid { grid-template-columns: 1fr; }
+    .chart-full { grid-column: 1; }
+    header { flex-direction: column; align-items: flex-start; gap: 16px; }
+    .control-panel { flex-direction: column; }
+  }
+</style>
+</head>
+<body>
+<div class="orb orb1"></div>
+<div class="orb orb2"></div>
+
+<div class="overlay" id="overlay">
+  <div class="spinner"></div>
+  <p>ANALYZING GRAPHS...</p>
+</div>
+
+<main>
+  <!-- HEADER -->
+  <header>
+    <div class="header-left">
+      <h1>Shortest Path Analyzer</h1>
+      <p>DAA Mini Project &nbsp;·&nbsp; Algorithm Performance Visualizer</p>
+    </div>
+    <div class="badge">CSE — DAA Lab</div>
+  </header>
+
+  <!-- ALGORITHM INFO CARDS -->
+  <div class="algo-cards">
+    <div class="algo-card dijk">
+      <div class="name"><span class="dot"></span>Dijkstra's Algorithm</div>
+      <span class="tag">Time: O((V + E) log V)</span><br>
+      <span class="tag">Space: O(V)</span>
+      <p class="desc">Greedy approach using a min-heap (priority queue). Best for non-negative weighted graphs. Fails with negative edges.</p>
+    </div>
+    <div class="algo-card bell">
+      <div class="name"><span class="dot"></span>Bellman-Ford</div>
+      <span class="tag">Time: O(V × E)</span><br>
+      <span class="tag">Space: O(V)</span>
+      <p class="desc">Relaxes all edges V−1 times. Handles negative edges and detects negative cycles. Slower but more general.</p>
+    </div>
+    <div class="algo-card floyd">
+      <div class="name"><span class="dot"></span>Floyd-Warshall</div>
+      <span class="tag">Time: O(V³)</span><br>
+      <span class="tag">Space: O(V²)</span>
+      <p class="desc">All-pairs shortest path using dynamic programming. Finds distances between every pair of nodes. Memory-heavy for large graphs.</p>
+    </div>
+  </div>
+
+  <!-- CONTROL PANEL -->
+  <div class="control-panel">
+    <div class="input-group">
+      <label>Number of Nodes (Vertices)</label>
+      <div class="slider-wrap">
+        <input type="range" id="nodeSlider" min="4" max="200" value="20"/>
+        <span class="range-val" id="nodeVal">20</span>
+      </div>
+    </div>
+    <div>
+      <label>&nbsp;</label>
+      <button class="run-btn" id="runBtn" onclick="runAnalysis()">
+        ▶ &nbsp; Run Analysis
+      </button>
+    </div>
+  </div>
+
+  <!-- RESULTS (hidden until first run) -->
+  <div id="results">
+    <!-- STATS -->
+    <div class="section-title">Performance Metrics</div>
+    <div class="stats-row" id="statsRow"></div>
+
+    <!-- CHARTS -->
+    <div class="section-title">Graphical Analysis</div>
+    <div class="chart-grid">
+      <div class="chart-box">
+        <h3>Execution Time</h3>
+        <p>TIME (ms) — CURRENT INPUT SIZE</p>
+        <canvas id="timeBar"></canvas>
+      </div>
+      <div class="chart-box">
+        <h3>Memory Usage</h3>
+        <p>PEAK MEMORY (KB) — CURRENT INPUT SIZE</p>
+        <canvas id="memBar"></canvas>
+      </div>
+      <div class="chart-box chart-full">
+        <h3>Scalability — Time vs Input Size</h3>
+        <p>HOW EXECUTION TIME GROWS AS NUMBER OF NODES INCREASES</p>
+        <canvas id="scaleLine"></canvas>
+      </div>
+    </div>
+
+    <!-- DISTANCE TABLE -->
+    <div class="section-title">Shortest Distances from Node 0</div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Target Node</th>
+            <th>Dijkstra (ms avg)</th>
+            <th>Bellman-Ford</th>
+            <th>Floyd-Warshall</th>
+            <th>Match?</th>
+          </tr>
+        </thead>
+        <tbody id="distTable"></tbody>
+      </table>
+    </div>
+
+    <!-- COMPLEXITY TABLE -->
+    <div class="section-title">Complexity Summary</div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Algorithm</th>
+            <th>Time Complexity</th>
+            <th>Space Complexity</th>
+            <th>Handles Neg. Edges</th>
+            <th>Scope</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="td-dijk">Dijkstra</td>
+            <td><span style="font-family:'Space Mono',monospace;color:var(--dijk)">O((V+E) log V)</span></td>
+            <td>O(V)</td>
+            <td style="color:#FF4D6D">✗ No</td>
+            <td>Single Source</td>
+          </tr>
+          <tr>
+            <td class="td-bell">Bellman-Ford</td>
+            <td><span style="font-family:'Space Mono',monospace;color:var(--bell)">O(V × E)</span></td>
+            <td>O(V)</td>
+            <td style="color:#00C8FF">✓ Yes</td>
+            <td>Single Source</td>
+          </tr>
+          <tr>
+            <td class="td-floyd">Floyd-Warshall</td>
+            <td><span style="font-family:'Space Mono',monospace;color:var(--floyd)">O(V³)</span></td>
+            <td>O(V²)</td>
+            <td style="color:#00C8FF">✓ Yes</td>
+            <td>All Pairs</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <footer>
+    <span>Shortest Path Performance Analyzer &nbsp;·&nbsp; DAA Mini Project</span>
+    <span>Dijkstra &nbsp;·&nbsp; Bellman-Ford &nbsp;·&nbsp; Floyd-Warshall</span>
+  </footer>
+</main>
+
+<script>
+// ── chart instances ──
+let timeBarChart, memBarChart, scaleLineChart;
+
+const COLORS = {
+  dijk:  { main: '#00C8FF', bg: 'rgba(0,200,255,0.15)' },
+  bell:  { main: '#7B2FFF', bg: 'rgba(123,47,255,0.15)' },
+  floyd: { main: '#FF4D6D', bg: 'rgba(255,77,109,0.15)' },
+};
+
+const CHART_DEFAULTS = {
+  plugins: { legend: { labels: { color: '#5A7A99', font: { family: "'Space Mono'" } } } },
+  scales: {
+    x: { ticks: { color: '#5A7A99', font: { family: "'Space Mono'" } }, grid: { color: 'rgba(255,255,255,0.04)' } },
+    y: { ticks: { color: '#5A7A99', font: { family: "'Space Mono'" } }, grid: { color: 'rgba(255,255,255,0.04)' } },
+  },
+  animation: { duration: 600, easing: 'easeOutQuart' },
+};
+
+// ── slider live update ──
+const slider = document.getElementById('nodeSlider');
+const valEl  = document.getElementById('nodeVal');
+slider.addEventListener('input', () => {
+  valEl.textContent = slider.value;
+  const pct = ((slider.value - slider.min) / (slider.max - slider.min)) * 100;
+  slider.style.setProperty('--pct', pct + '%');
+});
+// init
+slider.dispatchEvent(new Event('input'));
+
+// ── main function ──
+async function runAnalysis() {
+  const n = slider.value;
+  const btn = document.getElementById('runBtn');
+  const overlay = document.getElementById('overlay');
+
+  btn.classList.add('loading');
+  btn.textContent = 'Analyzing...';
+  overlay.classList.add('show');
+
+  try {
+    const res = await fetch(`/analyze?n=${n}`);
+    const data = await res.json();
+    if (data.error) { alert('Error: ' + data.error); return; }
+
+    document.getElementById('results').style.display = 'block';
+    document.getElementById('results').classList.add('fade-in');
+
+    renderStats(data);
+    renderTimeBar(data);
+    renderMemBar(data);
+    renderScaleLine(data);
+    renderDistTable(data);
+
+  } catch(e) {
+    alert('Server error. Is app.py running?');
+  } finally {
+    btn.classList.remove('loading');
+    btn.innerHTML = '▶ &nbsp; Run Analysis';
+    overlay.classList.remove('show');
+  }
+}
+
+// ── render stat cards ──
+function renderStats(data) {
+  const { time, memory } = data;
+  const times = { dijk: time.dijkstra, bell: time.bellman_ford, floyd: time.floyd_warshall };
+  const fastest = Object.keys(times).reduce((a, b) => times[a] < times[b] ? a : b);
+
+  const labels = { dijk: 'Dijkstra', bell: 'Bellman-Ford', floyd: 'Floyd-Warshall' };
+  const mems   = { dijk: memory.dijkstra, bell: memory.bellman_ford, floyd: memory.floyd_warshall };
+
+  const row = document.getElementById('statsRow');
+  row.innerHTML = ['dijk', 'bell', 'floyd'].map(k => `
+    <div class="stat-card ${k} fade-in">
+      ${k === fastest ? '<div class="winner-badge">⚡ FASTEST</div>' : ''}
+      <div class="algo-label"><span class="dot" style="width:8px;height:8px;border-radius:50%;background:var(--${k});display:inline-block"></span>${labels[k]}</div>
+      <div class="stat-metric">
+        <div class="label">EXECUTION TIME</div>
+        <div class="value">${times[k]}<span class="unit">ms</span></div>
+      </div>
+      <div class="stat-metric">
+        <div class="label">PEAK MEMORY</div>
+        <div class="value">${mems[k]}<span class="unit">KB</span></div>
+      </div>
+    </div>
+  `).join('');
+}
+
+// ── time bar ──
+function renderTimeBar(data) {
+  const ctx = document.getElementById('timeBar').getContext('2d');
+  if (timeBarChart) timeBarChart.destroy();
+  timeBarChart = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: ['Dijkstra', 'Bellman-Ford', 'Floyd-Warshall'],
+      datasets: [{
+        label: 'Time (ms)',
+        data: [data.time.dijkstra, data.time.bellman_ford, data.time.floyd_warshall],
+        backgroundColor: [COLORS.dijk.bg, COLORS.bell.bg, COLORS.floyd.bg],
+        borderColor:     [COLORS.dijk.main, COLORS.bell.main, COLORS.floyd.main],
+        borderWidth: 2, borderRadius: 6,
+      }]
+    },
+    options: { ...CHART_DEFAULTS, plugins: { ...CHART_DEFAULTS.plugins, legend: { display: false } } },
+  });
+}
+
+// ── memory bar ──
+function renderMemBar(data) {
+  const ctx = document.getElementById('memBar').getContext('2d');
+  if (memBarChart) memBarChart.destroy();
+  memBarChart = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: ['Dijkstra', 'Bellman-Ford', 'Floyd-Warshall'],
+      datasets: [{
+        label: 'Memory (KB)',
+        data: [data.memory.dijkstra, data.memory.bellman_ford, data.memory.floyd_warshall],
+        backgroundColor: [COLORS.dijk.bg, COLORS.bell.bg, COLORS.floyd.bg],
+        borderColor:     [COLORS.dijk.main, COLORS.bell.main, COLORS.floyd.main],
+        borderWidth: 2, borderRadius: 6,
+      }]
+    },
+    options: { ...CHART_DEFAULTS, plugins: { ...CHART_DEFAULTS.plugins, legend: { display: false } } },
+  });
+}
+
+// ── scale line ──
+function renderScaleLine(data) {
+  const ctx = document.getElementById('scaleLine').getContext('2d');
+  if (scaleLineChart) scaleLineChart.destroy();
+  const labels = data.scale.map(s => s.n + ' nodes');
+  scaleLineChart = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [
+        {
+          label: 'Dijkstra', data: data.scale.map(s => s.dijkstra),
+          borderColor: COLORS.dijk.main, backgroundColor: COLORS.dijk.bg,
+          fill: true, tension: 0.4, pointRadius: 5,
+          pointBackgroundColor: COLORS.dijk.main,
+        },
+        {
+          label: 'Bellman-Ford', data: data.scale.map(s => s.bellman_ford),
+          borderColor: COLORS.bell.main, backgroundColor: COLORS.bell.bg,
+          fill: true, tension: 0.4, pointRadius: 5,
+          pointBackgroundColor: COLORS.bell.main,
+        },
+        {
+          label: 'Floyd-Warshall', data: data.scale.map(s => s.floyd_warshall),
+          borderColor: COLORS.floyd.main, backgroundColor: COLORS.floyd.bg,
+          fill: true, tension: 0.4, pointRadius: 5,
+          pointBackgroundColor: COLORS.floyd.main,
+        },
+      ]
+    },
+    options: { ...CHART_DEFAULTS },
+  });
+}
+
+// ── distance table ──
+function renderDistTable(data) {
+  const tbody = document.getElementById('distTable');
+  tbody.innerHTML = data.distances.map(row => {
+    const allMatch = row.dijkstra === row.bellman_ford && row.bellman_ford === row.floyd_warshall;
+    const match = allMatch ? '<span style="color:#00C8FF">✓ Match</span>' : '<span style="color:#FF4D6D">✗ Diff</span>';
+    return `
+      <tr>
+        <td class="td-node">Node ${row.node}</td>
+        <td class="td-dijk">${row.dijkstra}</td>
+        <td class="td-bell">${row.bellman_ford}</td>
+        <td class="td-floyd">${row.floyd_warshall}</td>
+        <td>${match}</td>
+      </tr>
+    `;
+  }).join('');
+}
+</script>
+</body>
+</html>
